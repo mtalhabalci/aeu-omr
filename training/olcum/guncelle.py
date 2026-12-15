@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 
-DAL = "tez-olcum"
+DAL = "lora-deneme"
 
 if __name__ == "__main__":
     # Only in the runtime's own shallow clone: a shallow fetch and a hard reset in a working repository would cut

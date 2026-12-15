@@ -331,7 +331,7 @@ if __name__ == "__main__":
     parser.add_argument("--cikti", required=True, help="Folder the outputs of the jobs are written to.")
     parser.add_argument("--drive", default=None, help="Folder on Drive the files of a finished job are copied to.")
     parser.add_argument("--kok", action="append", default=[], help="A folder outside the repository a job may name.")
-    parser.add_argument("--dal", default="tez-olcum", help="Branch /guncelle resets to.")
+    parser.add_argument("--dal", default="lora-deneme", help="Branch /guncelle resets to.")
     options = parser.parse_args()
     key = os.environ.get("OLCUM_ANAHTAR", "")
     if len(key) < 24:

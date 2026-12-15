@@ -17,6 +17,7 @@ from transformers import (
 from homr import download_utils
 from homr.simple_logging import eprint
 from homr.transformer.configs import Config
+from training.architecture.transformer.lora import add_lora, lora_parameters, merge_lora
 from training.architecture.transformer.tromr_arch import TrOMR, load_model
 from training.datasets.convert_grandstaff import (
     convert_grandstaff,
@@ -197,6 +198,8 @@ def train_transformer(
     work_dir: str | None = None,
     lr: float | None = None,
     full: bool = False,
+    lora_rank: int = 0,
+    lora_alpha: float | None = None,
 ) -> None:
     number_of_epochs = 35
     if smoke_test:
@@ -285,6 +288,10 @@ def train_transformer(
         # Western corpus to learn, so step an order of magnitude smaller than
         # when only the freshly seeded output layers were free.
         learning_rate = 2e-5
+    elif lora_rank > 0:
+        # The trained weights stand still and the low-rank matrices start from
+        # nothing (B is zero), so they take the larger step usual for LoRA.
+        learning_rate = 2e-4
     else:
         learning_rate = 5e-5
     eprint(f"Learning rate {learning_rate}")
@@ -345,6 +352,22 @@ def train_transformer(
             for param in model.parameters():
                 param.requires_grad = True
             eprint("Training the whole network")
+        elif lora_rank > 0:
+            # Between the two: the network stays frozen as below, and beside each
+            # linear layer of the encoder and of the decoder's attention stack
+            # two small matrices are trained (training/architecture/transformer/lora.py).
+            # Embeddings and output heads are trained as in the frozen run.
+            model.freeze_encoder()
+            model.freeze_decoder()
+            alpha = lora_alpha if lora_alpha is not None else 2.0 * lora_rank
+            wrapped = add_lora(model, lora_rank, alpha)
+            model.unfreeze_lift_decoder()
+            model.unfreeze_rhythm_decoder()
+            eprint(
+                f"Training LoRA matrices (rank {lora_rank}, alpha {alpha:g}) beside "
+                f"{sum(wrapped.values())} linear layers {wrapped}: "
+                f"{lora_parameters(model):,} parameters, with the lift and rhythm branches"
+            )
         elif lift_only:
             model.freeze_encoder()
             model.freeze_decoder()
@@ -361,6 +384,10 @@ def train_transformer(
             eprint("Training the lift and rhythm branches")
         trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
         total = sum(p.numel() for p in model.parameters())
+        if lora_rank > 0 and not full:
+            # The matrices are folded into the weights when the model is saved,
+            # so the network they are measured against is the one without them.
+            total -= lora_parameters(model)
         eprint(f"Trainable parameters: {trainable:,} of {total:,}")
     else:
         model = TrOMR(config)
@@ -395,6 +422,9 @@ def train_transformer(
         trainer.train(resume_from_checkpoint=resume_from_checkpoint)
     except KeyboardInterrupt:
         eprint("Interrupted")
+    if fine_tune and lora_rank > 0 and not full:
+        # Saved as a network trained whole would be: same keys, same shapes.
+        eprint(f"Merged the LoRA matrices of {merge_lora(model)} layers into the weights")
     torch.save(model.state_dict(), model_destination)
     eprint(f"Saved model to {model_destination}")
 
@@ -430,6 +460,21 @@ if __name__ == "__main__":
              "distinctions the Western encoder never had to make.",
     )
     parser.add_argument(
+        "--lora-rank",
+        type=int,
+        default=0,
+        help="Keep the network frozen and train low-rank matrices of this rank "
+             "beside its linear layers (LoRA), merged into the weights at the end. "
+             "0 (default) is no LoRA; --full takes precedence.",
+    )
+    parser.add_argument(
+        "--lora-alpha",
+        type=float,
+        default=None,
+        help="LoRA scale: the product of the matrices is multiplied by alpha / rank. "
+             "Default twice the rank.",
+    )
+    parser.add_argument(
         "--work-dir",
         default=None,
         help="Where to keep checkpoints and the finished model. Point it at "
@@ -447,6 +492,8 @@ if __name__ == "__main__":
             work_dir=options.work_dir,
             lr=options.lr,
             full=options.full,
+            lora_rank=options.lora_rank,
+            lora_alpha=options.lora_alpha,
         )
     else:
         train_transformer(smoke_test=True)
