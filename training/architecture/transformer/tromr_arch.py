@@ -63,6 +63,14 @@ class TrOMR(nn.Module):
         the one generate gives that image alone. The encoder reads each image on its own."""
         return self.decoder.generate_batch([self.encoder(x) for x in xs])
 
+    @torch.no_grad()
+    def score_signatures(
+        self, x: torch.Tensor, before: list[EncodedSymbol], signatures: list[tuple[tuple[str, str], ...]]
+    ) -> list[float]:
+        """The decoder's log-probability of each key signature at the opening of the staff image x, after the
+        symbols read before it (decoder.score_signatures). The staff is encoded again; its reading is not."""
+        return self.decoder.score_signatures(self.encoder(x), before, signatures)
+
     def freeze_decoder(self) -> None:
         """Freeze all decoder parameters to prevent updates during training."""
         for param in self.decoder.parameters():

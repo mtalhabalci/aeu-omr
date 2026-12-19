@@ -28,6 +28,7 @@ projenin adı geçmez (Talha'nın kuralı); MusicXML'deki `<software>` alanı `O
 | `OMR_BELLEK_BIRAK` | kapalı | `1`: her okumadan sonra glibc'nin `malloc_trim(0)`'ı boştaki belleği sisteme geri verir. Yalnız Linux'ta çalışır, başka yerde bir şey yapmaz; okumayı değiştirmez (aşağıda "Süre") |
 | `OMR_SOZ_OKU` | kapalı | `katman`: dijital PDF sayfalarının (notası çizim olarak basılmış, `kaynak: dijital`) metin katmanındaki sözler, altında durdukları notalara MusicXML `<lyric number="kıta">` olarak yazılır (`syllabic` hep `single`: baskılarda heceler arasında tire yok). `1`: metin katmanı olmayan sayfalarda (tarama, fotoğraf) sözler OCR'la okunur (RapidOCR latin tanıyıcısı, 18.11.2026'dan beri imajda; resimli sayfaya ~9 sn, okuma süresine ~%37 ekler). OCR'ın sözleri az ya da belirsizse (`heceSayisi` < 20 ya da `guven` < 0,85) yazılmaz; başlıkta güvenle okunan sözsüz formda (peşrev, saz semaisi, longa, sirto) OCR çalışmaz (aşağıda "Sözler"). Çok partili eserler sözsüz kalır; söz adımı hata verirse okuma sözsüz sürer. Kapalıyken cevap bayt bayt aynıdır (aşağıda "Sözler") |
 | `OMR_VOLTA_ONAR` | `1` | `0`: voltalar okunduğu gibi yazılır. Varsayılan: başı okunamamış voltanın başı konur, hiç kapanmayan 3. volta ile önündeki tekrar yazılmaz, başıboş volta kapanışı atılır; ilk ikisi `uyarilar`'a yazılır. Notalar, süreler ve ölçüler değişmez (aşağıda "MusicXML yapısı") |
+| `OMR_DONANIM_ONAR` | `1` | `0`: her porte okunduğu donanımla yazılır. Varsayılan: tek partili bir notanın porteleri birden çok donanımla okunmuşsa, okuması kararsız olan porte öteki portelerin donanımını alır; `uyarilar`'a ve `porteler[].donanim`'e yazılır. Porteler tek donanımla okunmuşsa hiçbir şey değişmez, ek süre olmaz (aşağıda "MusicXML yapısı") |
 
 ## Uç noktalar
 
@@ -40,8 +41,9 @@ projenin adı geçmez (Talha'nın kuralı); MusicXML'deki `<software>` alanı `O
   ve `cokSesli` (okunan sistemlerden birinde birden çok porte varsa `true`: akolad, köşeli parantez ya da ortak
   ölçü çizgisiyle bağlı porteler; uygulama tam gösteremeyeceği bir notayı buradan anlar). `porteler`: okunan her porte için
   `{porte, sayfa, kutu: [x0, y0, x1, y1], olcuBas, olcuSon, sistem, parti, partiPortesi, okuyan, aeuDenetlenmeli,
-  ustSesKirpildi}`
-  (son beşi yanıt sürümü 2 ile geldi; "Çok seslilik"e bakın). `porte` bütün sayfalar boyunca artan sıra numarasıdır,
+  ustSesKirpildi, donanim}`
+  (`sistem`'den `ustSesKirpildi`'ye kadar olanlar yanıt sürümü 2 ile geldi; "Çok seslilik"e bakın. `donanim`:
+  `"duzeltildi"`, `"uyusmuyor"` ya da `null`; "MusicXML yapısı"na bakın). `porte` bütün sayfalar boyunca artan sıra numarasıdır,
   çok porteli sistemde de her porte kendi numarasını alır. Kutu, porte çizgilerinin o sayfanın resmindeki
   piksel konumudur: fotoğrafta yüklenen resmin kendisi, PDF'te servisin 1920 piksel genişlikte çizdiği sayfa.
   Ölçü numaraları MusicXML'dekiyle aynıdır; satır sonunda bölünen bir ölçü iki portede de görünür, ölçüsü
@@ -92,6 +94,38 @@ uzunsa, kısa olmaları ön vuruş olabilir); aynı numaralar `sureyiTutmayanOlc
   bir volta kapanıyordu; ikisi de 0'a indi. 77 eserin voltaları değişti. Değişen 123 yer kör olarak sayfayla
   karşılaştırıldı: onarılmış okuma 113'ünde sayfaya daha yakın (78'inde tam uyuyor), 5'inde eskisi daha yakın
   (sayfada parantez olmayan bir çift çizgiye tek ölçülük volta), 5'i eşit ya da belirsiz.
+- Donanım yazılmadan önce portelerin donanımları karşılaştırılır (`homr/key_mend.py`; `OMR_DONANIM_ONAR=0`
+  kapatır). Her porte tek başına okunduğundan, her portede aynı basılan donanım kimi portede başka okunabiliyor:
+  THM sayfalarında yanında küçük 2 olan bemol çoğu portede öyle, kimi portede düz bemol ya da Si ve Mi bemol
+  diye okunuyor. Tek partili bir notanın porteleri birden çok donanımla okunmuşsa çözücüye, okunan her donanımı
+  her portenin başında ne kadar olası bulduğu sorulur (`ScoreDecoder.score_signatures`; porte yeniden kodlanır,
+  notalar yeniden okunmaz). Her porte her donanıma bu olasılıkla oy verir, ama hiçbirine en iyisinden 3,0'dan
+  (log-olasılık) fazla karşı çıkamaz. Bir porteden ötekine donanım değişimi 4,0'a mal olur; böylece birkaç porte
+  süren başka bir donanım (geçki) yerinde kalır. İçinde donanım yeniden yazılmış bir porteden sonra değişim
+  bedelsizdir. Porte, öteki portelerin donanımını yalnız çözücü onu kendi okumasından en çok 3,0 daha az olası
+  bulduysa alır; okumasından emin porte donanımını korur. Donanımsız açılan porte donanımsız kalır. Çok partili
+  notada ve temel modelin okuduğu portede kural çalışmaz.
+  `uyarilar`'a "Porte 4: donanım öteki portelerdekinden farklı okunmuştu ve okuma kararsızdı; öteki portelerin
+  donanımı yazıldı. Kontrol edilmeli." ya da "Porte 9: donanım bir önceki portedekinden farklı okundu. Eserde
+  donanım değişmiyorsa bu portelerin donanımı kontrol edilmeli." yazılır. `porteler[].donanim` ilkinde
+  `"duzeltildi"`, ikincisinde `"uyusmuyor"`, öteki portelerde `null`'dır. Donanımı değişen portenin notaları
+  yeni donanıma göre yazılır; nota önündeki arızalar okunduğu gibi kalır. Yazılan donanım işaretlerinin güveni,
+  çözücünün o donanıma o portede verdiği olasılıktır.
+  Ölçüm (19.12.2026). Dört arşivden 270 eser okundu; 171'i birden çok donanımla okundu, bunların 165'inin
+  (1.978 porte) doğru donanımı sayfadan gözle etiketlendi. Donanımı doğru porte, kural kapalı → açık: THM
+  %52,8 → %72,3 (808 porte; 194 düzeldi, 37 bozuldu), TRT sanat müziği %60,4 → %62,4 (404; 23, 15), Üsküdar
+  %81,1 → %84,3 (396; 14, 1), Atkoşar el yazısı %95,7 → %99,7 (370; 15, 0); toplam %68,0 → %77,8 (246 düzeldi,
+  53 bozuldu). Bütün porteleri doğru eser 32'den 112'ye çıktı. Eser içinde donanımın gerçekten değiştiği 172
+  portenin doğru okunmuş 169'u korundu, kural hiçbirini bozmadı. Eşiklerin denenmediği yarıda (83 eser, 1.015
+  porte) %65,5 → %78,8. Kuralın bir şey bulmadığı 26 eserde yanıt, kural kapalıyken olanla bayt bayt aynı.
+  Zayıf yerleri: bozulan 53 portenin 42'sinde kural bir işareti ya da rakamı sildi (çoğu THM'de ♭2 → ♭).
+  Okuyucu rakamı kaçırdığında okumasından emin oluyor; rakamsız okuma çoğunluktaysa doğru okunmuş porteye de
+  yazılıyor. Hâlâ yanlış kalan 386 portenin 182'sinde doğru donanım eserin hiçbir portesinde okunmamış (THM'de
+  ♭3 hiç okunmadı); kural bunları düzeltemez. Tek donanımla okunan 99 eserin donanımına bakılmadı, kural onlara
+  dokunmaz. Etiketleri tek göz koydu; TRT taramaları kötü, 16 eserin etiketi kesin değil (onlarsız %68,3 →
+  %78,7).
+  Süre: birden çok donanımla okunan 15 eser ekran kartında 184,0 sn'den 201,5 sn'ye çıktı (eser başına ~1,2 sn),
+  5 eser işlemcide 66,3 sn'den 83,5 sn'ye (eser başına ~3,4 sn). Tek donanımla okunan eserde ek süre yok.
 - `location="middle"` barline yazılmaz. Süsleme (çarpma) notaları `<grace/>` ile gelir.
 - Arıza adları SMuFL özniteliğiyle: AEU (`accidentalKomaFlat` …) ve THM 2/3 koma (`accidental2CommaSharp`,
   `accidental3CommaSharp`, `accidental2CommaFlat`, `accidental3CommaFlat`).

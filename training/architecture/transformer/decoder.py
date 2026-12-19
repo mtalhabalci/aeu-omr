@@ -350,6 +350,74 @@ class ScoreDecoder(nn.Module):
         self.net.train(was_training)
         return symbols
 
+    @torch.no_grad()
+    def score_signatures(
+        self,
+        context: torch.Tensor,
+        before: list[EncodedSymbol],
+        signatures: list[tuple[tuple[str, str], ...]],
+    ) -> list[float]:
+        """How likely the decoder finds each key signature at the opening of a staff: the log-probability that,
+        after the symbols `before` (the clef, as it was read), the signature's signs follow -- each a
+        keyAccidental row of that (pitch, accidental) -- and no further sign after them. The signs are fed as
+        if they had been read, so a signature that was not the reading is scored by the same model that chose
+        the other. The reading is not changed, and nothing is kept between calls."""
+        was_training = self.net.training
+        self.net.eval()
+        vocab = self.config
+        key_id = vocab.rhythm_vocab[key_accidental]
+
+        def step(row: tuple[int, int, int, int], at: int, cache: list[torch.Tensor],
+                 mask: torch.Tensor) -> tuple[tuple[torch.Tensor, ...], int, list[torch.Tensor]]:
+            as_input = lambda token: torch.tensor([[token]], dtype=torch.long, device=context.device)  # noqa: E731
+            rhythmsp, pitchsp, liftsp, _, articulationsp, _, _, cache = self.net(
+                rhythms=as_input(row[0]),
+                pitchs=as_input(row[1]),
+                lifts=as_input(row[2]),
+                articulations=as_input(row[3]),
+                context=context if at == 0 else context[:, :0],
+                cache_len=torch.tensor([at], device=context.device).long(),
+                mask=mask,
+                cache=cache,
+                return_center_of_attention=False,
+            )
+            logs = tuple(torch.log_softmax(head[0, -1, :].float(), dim=-1) for head in (rhythmsp, pitchsp, liftsp))
+            return logs, int(articulationsp[0, -1, :].argmax()), cache
+
+        # the start token, then the rows read before the signature
+        rows = [(1, 0, 0, 0)] + [
+            (vocab.rhythm_vocab[s.rhythm], vocab.pitch_vocab[s.pitch], vocab.lift_vocab[s.lift],
+             vocab.articulation_vocab[s.articulation])
+            for s in before
+        ]
+        cache = init_cache(0, context.device)[0]
+        mask = torch.ones((1, 1), dtype=torch.bool, device=context.device)
+        logs: tuple[torch.Tensor, ...] = ()
+        articulation = 0
+        for at, row in enumerate(rows):
+            logs, articulation, cache = step(row, at, cache, mask)
+            mask = F.pad(mask, (0, 1), value=True)
+        opened = (logs, articulation, cache, mask, len(rows))
+
+        scores = []
+        for signature in signatures:
+            logs, articulation, cache, mask, at = opened
+            cache = [layer.clone() for layer in cache]
+            total = 0.0
+            for pitch, lift in signature:
+                total += float(logs[0][key_id]) + float(logs[1][vocab.pitch_vocab[pitch]])
+                total += float(logs[2][vocab.lift_vocab[lift]])
+                # the sign's articulation is the one the decoder gives the row, as when it reads
+                logs, articulation, cache = step(
+                    (key_id, vocab.pitch_vocab[pitch], vocab.lift_vocab[lift], articulation), at, cache, mask)
+                mask = F.pad(mask, (0, 1), value=True)
+                at += 1
+            # ... and the signature ends here: the next row is no further sign
+            total += math.log(max(1e-12, 1.0 - math.exp(float(logs[0][key_id]))))
+            scores.append(total)
+        self.net.train(was_training)
+        return scores
+
     def _rhythm_pools(self, device: torch.device, size: int) -> tuple[torch.Tensor, torch.Tensor]:
         """The rhythm ids among which a step's alternatives are chosen: the time signatures, and every rhythm."""
         key = (str(device), size)

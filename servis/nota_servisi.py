@@ -84,6 +84,7 @@ from homr import main as reader_main
 from homr.autocrop import autocrop_box
 from homr.baslik_okuyucu import prepare as prepare_header_reader
 from homr.baslik_okuyucu import fold, read_header
+from homr.key_mend import DIFFERS, MENDED, mend_signatures
 from homr.main import ProcessingConfig, detect_staffs_in_image
 from homr.lyrics import StaffLyrics, add_lyrics, lyric_bands, ocr_words, staff_lyrics, text_layer_words
 from homr.makam_key import resolve_western_sounding
@@ -139,6 +140,10 @@ RELEASE_MEMORY = os.environ.get("OMR_BELLEK_BIRAK") == "1"
 # 0: the endings are written as read. By default homr.volta_mend puts back an ending's missed start, leaves out a
 # third ending that never closes (and the repeat before it) and a stray closing (servis/OKU_BENI.md)
 MEND_VOLTAS = os.environ.get("OMR_VOLTA_ONAR", "1") != "0"
+# 0: every staff keeps the key signature it was read with. By default homr.key_mend makes the staffs of a score of
+# one part agree: where they were read with different signatures, each staff is scored again for the signatures of
+# the others, and one whose own reading was a near thing takes theirs (servis/OKU_BENI.md)
+MEND_SIGNATURES = os.environ.get("OMR_DONANIM_ONAR", "1") != "0"
 # lyrics (homr/lyrics.py): the syllables under each staff written to its notes as <lyric>, from a PDF page's text
 # layer or, on a picture, by OCR ("1"); "katman" takes them from the text layer only (no OCR); a score of several
 # parts is left without. Off by default: the answer is as before
@@ -501,6 +506,8 @@ class Reader:
         layouts: list[SystemLayout] = []  # every system read, in reading order
         readings: list[StaffReading] = []  # every staff read, in the order of staff_boxes
         read_by: list[str] = []  # the model that read each of them
+        # each staff's image as the makam model read it (PNG), kept to score other signatures on it (key_mend)
+        staff_images: list[object] = []
         octave_clefs: dict[int, list[int]] = {-1: [], 1: []}  # staff numbers (from 1) by their clef's 8: under, over
         heads: list[list[tuple[float, int]]] = []  # each staff's noteheads (x in the page's pixels, place on the staff)
         lyrics: list[StaffLyrics] = []  # each staff's lyric lines (with READ_LYRICS)
@@ -549,6 +556,7 @@ class Reader:
                 found = sorted((s for multi in systems for s in multi.staffs), key=lambda s: s.min_y)
                 page_first = len(staff_boxes)
                 cuts: list[tuple[Staff, torch.Tensor]] = []  # the page's staffs that could be cut, top to bottom
+                cut_images = []  # their images, as read
                 for number, staff in enumerate(found):
                     if cancel is not None and cancel.is_set():
                         raise Cancelled
@@ -559,10 +567,13 @@ class Reader:
                         continue
                     gray = cut if cut.ndim == 2 else cv2.cvtColor(cut, cv2.COLOR_BGR2GRAY)
                     cuts.append((staff, pad_to_3_dims(ndarray_to_tensor(gray)).to(self.device)))
+                    cut_images.append(gray)
                 page_read = self._read_staffs([(tensor, layouts[system_of[id(staff)][0]].staffs > 1 or COKSES_B)
                                                for staff, tensor in cuts], cancel)
-                for (staff, _), (symbols, by) in zip(cuts, page_read, strict=True):
+                for (staff, _), gray, (symbols, by) in zip(cuts, cut_images, page_read, strict=True):
                     system_no, place = system_of[id(staff)]
+                    staff_images.append(cv2.imencode(".png", gray)[1]
+                                        if MEND_SIGNATURES and by == MAKAM_READER else None)
                     try:  # a treble clef with a small 8 (a tenor's): the vocabulary has no octave clef. Over a
                         # system's top staff stands its first measure's number, where an 8 over the clef would be
                         symbols, octave = mark_octave_clef(symbols, preprocessed, staff, above=place > 0)
@@ -629,6 +640,22 @@ class Reader:
                         reading.symbols, cut_down = top_voice(reading.symbols)
                         if cut_down:
                             reduced.append(number)
+
+            signatures: list[tuple[int, str]] = []  # (staff number from 1, what key_mend found there)
+            if MEND_SIGNATURES and plan is None:
+                def score_signatures(staff: int, before: list[EncodedSymbol], candidates: list) -> list[float] | None:
+                    if staff_images[staff] is None:
+                        return None
+                    try:
+                        gray = cv2.imdecode(staff_images[staff], cv2.IMREAD_GRAYSCALE)
+                        tensor = pad_to_3_dims(ndarray_to_tensor(gray)).to(self.device)
+                        return self.model.score_signatures(tensor.unsqueeze(0), before, candidates)
+                    except Exception:  # noqa: BLE001  (a staff that cannot be scored keeps its reading)
+                        return None
+
+                mended_staffs, signatures = mend_signatures([r.symbols for r in readings], score_signatures)
+                for reading, symbols in zip(readings, mended_staffs, strict=True):
+                    reading.symbols = symbols
 
             def write(tempo_marks: dict) -> tuple[str, dict[int, float], list[tuple[int, int]]]:
                 confidence: dict[int, float] = {}
@@ -703,6 +730,14 @@ class Reader:
         if third:
             warnings.append(f"Porte {numbered(third)}: hiç kapanmayan bir 3. volta okundu; yazılmadı, 2. voltanın "
                             "sonundaki tekrar da kaldırıldı. Kontrol edilmeli.")
+        signature_mended = sorted(staff for staff, what in signatures if what == MENDED)
+        if signature_mended:
+            warnings.append(f"Porte {numbered(signature_mended)}: donanım öteki portelerdekinden farklı okunmuştu ve "
+                            "okuma kararsızdı; öteki portelerin donanımı yazıldı. Kontrol edilmeli.")
+        signature_differs = sorted(staff for staff, what in signatures if what == DIFFERS)
+        if signature_differs:
+            warnings.append(f"Porte {numbered(signature_differs)}: donanım bir önceki portedekinden farklı okundu. "
+                            "Eserde donanım değişmiyorsa bu portelerin donanımı kontrol edilmeli.")
         if base_read:
             warnings.append(f"Porte {numbered(base_read)}: çok sesli okuyucuyla okundu (akor, ikinci porte ya da sol "
                             "anahtarı dışında bir anahtar gördü). Bu okuyucu AEU arızalarını tanımaz; bu portelerin "
@@ -719,6 +754,7 @@ class Reader:
                             "portelerin oktavı kontrol edilmeli.")
         staff_list = []
         cut = set(reduced)
+        signature_state = dict(signatures)
         for number, ((page_no, box), (first, last)) in enumerate(zip(staff_boxes, staff_measures, strict=False), 1):
             measured = first <= last
             reading, by = readings[number - 1], read_by[number - 1]
@@ -727,6 +763,9 @@ class Reader:
                                "olcuBas": first if measured else None, "olcuSon": last if measured else None,
                                "sistem": reading.system + 1, "parti": part, "partiPortesi": part_staff,
                                "okuyan": by, "aeuDenetlenmeli": by == BASE_READER,
+                               # key_mend: "duzeltildi" the staff was given the signature of the others,
+                               # "uyusmuyor" it keeps one other than the staff before; None otherwise
+                               "donanim": signature_state.get(number),
                                # chords or a second voice were cut down to the top line (OMR_COKSES_B off): a
                                # correction of this staff shows the top line only, so it is no full label
                                "ustSesKirpildi": number in cut})
