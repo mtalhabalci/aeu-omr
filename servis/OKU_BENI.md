@@ -100,7 +100,10 @@ uzunsa, kısa olmaları ön vuruş olabilir); aynı numaralar `sureyiTutmayanOlc
   diye okunuyor. Tek partili bir notanın porteleri birden çok donanımla okunmuşsa çözücüye, okunan her donanımı
   her portenin başında ne kadar olası bulduğu sorulur (`ScoreDecoder.score_signatures`; porte yeniden kodlanır,
   notalar yeniden okunmaz). Her porte her donanıma bu olasılıkla oy verir, ama hiçbirine en iyisinden 3,0'dan
-  (log-olasılık) fazla karşı çıkamaz. Bir porteden ötekine donanım değişimi 4,0'a mal olur; böylece birkaç porte
+  (log-olasılık) fazla karşı çıkamaz. Eserde okunan başka bir donanımın rakamı düşmüş hâli olan donanım (Si bemol
+  2 okunan eserde düz Si bemol) her portede 2,0 daha az olası sayılır: okuyucu rakamı düşürüyor ve düşürdüğünde
+  emin oluyor, rakam uydurmuyor (rakamlı basılmış 737 portenin 300'ünde rakam düşmüş, rakamsız basılmış 1.241
+  portenin 1'inde rakam okunmuş). Bir porteden ötekine donanım değişimi 4,0'a mal olur; böylece birkaç porte
   süren başka bir donanım (geçki) yerinde kalır. İçinde donanım yeniden yazılmış bir porteden sonra değişim
   bedelsizdir. Porte, öteki portelerin donanımını yalnız çözücü onu kendi okumasından en çok 3,0 daha az olası
   bulduysa alır; okumasından emin porte donanımını korur. Donanımsız açılan porte donanımsız kalır. Çok partili
@@ -113,19 +116,29 @@ uzunsa, kısa olmaları ön vuruş olabilir); aynı numaralar `sureyiTutmayanOlc
   çözücünün o donanıma o portede verdiği olasılıktır.
   Ölçüm (19.12.2026). Dört arşivden 270 eser okundu; 171'i birden çok donanımla okundu, bunların 165'inin
   (1.978 porte) doğru donanımı sayfadan gözle etiketlendi. Donanımı doğru porte, kural kapalı → açık: THM
-  %52,8 → %72,3 (808 porte; 194 düzeldi, 37 bozuldu), TRT sanat müziği %60,4 → %62,4 (404; 23, 15), Üsküdar
-  %81,1 → %84,3 (396; 14, 1), Atkoşar el yazısı %95,7 → %99,7 (370; 15, 0); toplam %68,0 → %77,8 (246 düzeldi,
-  53 bozuldu). Bütün porteleri doğru eser 32'den 112'ye çıktı. Eser içinde donanımın gerçekten değiştiği 172
-  portenin doğru okunmuş 169'u korundu, kural hiçbirini bozmadı. Eşiklerin denenmediği yarıda (83 eser, 1.015
-  porte) %65,5 → %78,8. Kuralın bir şey bulmadığı 26 eserde yanıt, kural kapalıyken olanla bayt bayt aynı.
-  Zayıf yerleri: bozulan 53 portenin 42'sinde kural bir işareti ya da rakamı sildi (çoğu THM'de ♭2 → ♭).
-  Okuyucu rakamı kaçırdığında okumasından emin oluyor; rakamsız okuma çoğunluktaysa doğru okunmuş porteye de
-  yazılıyor. Hâlâ yanlış kalan 386 portenin 182'sinde doğru donanım eserin hiçbir portesinde okunmamış (THM'de
-  ♭3 hiç okunmadı); kural bunları düzeltemez. Tek donanımla okunan 99 eserin donanımına bakılmadı, kural onlara
-  dokunmaz. Etiketleri tek göz koydu; TRT taramaları kötü, 16 eserin etiketi kesin değil (onlarsız %68,3 →
-  %78,7).
+  %52,8 → %84,3 (808 porte; 259 düzeldi, 5 bozuldu), TRT sanat müziği %60,4 → %62,4 (404; 23, 15), Üsküdar
+  %81,1 → %84,3 (396; 14, 1), Atkoşar el yazısı %95,7 → %99,7 (370; 15, 0); toplam %68,0 → %82,7 (311 düzeldi,
+  21 bozuldu). Bütün porteleri doğru eser 32'den 118'e çıktı. Eser içinde donanımın gerçekten değiştiği 172
+  portenin doğru okunmuş 169'u korundu, kural hiçbirini bozmadı.
+  Rakam kuralı olmadan toplam %77,8, THM %72,3 idi (246 düzelen, 53 bozulan): rakamsız okuma çoğunluktaysa ♭2'si
+  doğru okunmuş porteye de düz bemol yazılıyordu. Kural yalnız rakamlı işaret okunan eserde bir şey değiştirir
+  (okunan 270 eserin 16'sı, 139 porte); öteki üç arşivin sayıları onsuz da aynıdır. Seçenekler ve değerleri
+  eserlerin yarısında ayarlandı (ayar yarısı). Öteki yarıda (83 eser, 1.015 porte) %65,5 → %82,9, rakam
+  kuralsız %78,8. Ayar yarısında seçilen, rakam kuralına bir de "işareti eksik okuma" için tavan ekleyen
+  seçenekti; tavan öteki yarıda bir şey kazandırmadığı için (837'ye karşı 841 porte) sade olan alındı, yani son
+  seçim iki yarı da görüldükten sonra yapıldı.
+  Kuralın bir şey bulmadığı 26 eserde yanıt, kural kapalıyken olanla bayt bayt aynı. Kural kapalıyken MusicXML
+  kuraldan önceki servisinkiyle bayt bayt aynı (10 eser); yanıtta yalnız `donanim` alanı yeni.
+  Zayıf yerleri: kalan 21 bozulmanın 15'i TRT'de. Kötü taramada çoğu portede bir işaret kaybolmuşsa kural onu
+  işareti okunmuş porteden de alıyor (T10230'da Si koma bemolü 6 portede). Hâlâ yanlış kalan 321 portenin
+  182'sinde doğru donanım eserin hiçbir portesinde okunmamış (THM'de ♭3 hiç okunmadı); kural bunları düzeltemez.
+  Rakamlı basılan eserlerde donanımın gerçekten değiştiği yalnız 2 porte vardı: ♭2'den düz bemole geçen bir
+  bölümün korunduğu sınanmış sayılmaz (okumasından emin porte yine donanımını korur). Tek donanımla okunan 99
+  eserin donanımına bakılmadı, kural onlara dokunmaz. Etiketleri tek göz koydu; TRT taramaları kötü, 16 eserin
+  etiketi kesin değil.
   Süre: birden çok donanımla okunan 15 eser ekran kartında 184,0 sn'den 201,5 sn'ye çıktı (eser başına ~1,2 sn),
-  5 eser işlemcide 66,3 sn'den 83,5 sn'ye (eser başına ~3,4 sn). Tek donanımla okunan eserde ek süre yok.
+  5 eser işlemcide 66,3 sn'den 83,5 sn'ye (eser başına ~3,4 sn). Tek donanımla okunan eserde ek süre yok. Rakam
+  kuralı çözücüyü yeniden çağırmaz, süreyi değiştirmez.
 - `location="middle"` barline yazılmaz. Süsleme (çarpma) notaları `<grace/>` ile gelir.
 - Arıza adları SMuFL özniteliğiyle: AEU (`accidentalKomaFlat` …) ve THM 2/3 koma (`accidental2CommaSharp`,
   `accidental3CommaSharp`, `accidental2CommaFlat`, `accidental3CommaFlat`).

@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from homr.key_mend import DIFFERS, MENDED, mend_signatures, opening_signature, signature_of
+from homr.key_mend import DIFFERS, MENDED, digits_dropped, mend_signatures, opening_signature, signature_of
 from homr.makam_key import resolve_sounding
 from training.transformer.training_vocabulary import read_token_lines
 
@@ -121,6 +121,41 @@ class TestKeyMend(unittest.TestCase):
         mended, found = mend_signatures(staffs, score)
         self.assertEqual([signature_of(staff) for staff in mended], [FLAT2, TWO_FLATS, FLAT2])
         self.assertEqual(found, [(2, DIFFERS), (3, DIFFERS)])
+
+    def test_a_dropped_digit_is_told_from_other_misreadings(self) -> None:
+        self.assertTrue(digits_dropped(FLAT5, FLAT2))
+        self.assertTrue(digits_dropped(TWO_FLATS, (("B4", "flat2"), ("E5", "flat5"))))
+        self.assertFalse(digits_dropped(FLAT2, FLAT5))  # the other way round: a digit made up
+        self.assertFalse(digits_dropped(TWO_FLATS, FLAT2))  # the 2 taken for a flat on E: one sign more
+        self.assertFalse(digits_dropped((("C5", "sharp4"),), HICAZ))  # a sign lost
+        self.assertFalse(digits_dropped((("B4", "sharp4"),), FLAT2))  # a flat does not become a sharp
+        self.assertFalse(digits_dropped(FLAT2, (("B4", "flat3"),)))  # another digit
+        self.assertFalse(digits_dropped(FLAT2, FLAT2))
+
+    def test_the_reading_without_the_digit_does_not_win_by_numbers(self) -> None:
+        # three staffs lost the 2 of the flat and two kept it, none of them sure. The reader drops the digit and
+        # does not make one up: the flat2 is the signature of the page
+        lost = {FLAT5: -0.5, FLAT2: -2.0}
+        kept = {FLAT2: -0.6, FLAT5: -1.8}
+        staffs = [_staff(FLAT5), _staff(FLAT2), _staff(FLAT5), _staff(FLAT5), _staff(FLAT2)]
+        score, _ = _scorer([lost, kept, lost, lost, kept])
+        mended, found = mend_signatures(staffs, score)
+        self.assertEqual([signature_of(staff) for staff in mended], [FLAT2] * 5)
+        self.assertEqual(found, [(1, MENDED), (3, MENDED), (4, MENDED)])
+        # counted like any other signature, the three outvote the two
+        mended, found = mend_signatures(staffs, score, digit_dropped_cost=0.0)
+        self.assertEqual([signature_of(staff) for staff in mended], [FLAT5] * 5)
+        self.assertEqual(found, [(2, MENDED), (5, MENDED)])
+
+    def test_staffs_sure_of_the_plain_flat_keep_it(self) -> None:
+        # the page prints a plain flat and every staff but one read it so, sure of it: the one that read a 2
+        # beside it, a near thing, takes the plain flat
+        sure = {FLAT5: -0.1, FLAT2: -9.0}
+        staffs = [_staff(FLAT5), _staff(FLAT5), _staff(FLAT2), _staff(FLAT5), _staff(FLAT5)]
+        score, _ = _scorer([sure, sure, {FLAT2: -0.9, FLAT5: -1.0}, sure, sure])
+        mended, found = mend_signatures(staffs, score)
+        self.assertEqual([signature_of(staff) for staff in mended], [FLAT5] * 5)
+        self.assertEqual(found, [(3, MENDED)])
 
 
 if __name__ == "__main__":
