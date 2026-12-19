@@ -57,6 +57,14 @@ class MakamKey:
     The signature is held per letter, because it covers every octave; the
     measure's own accidentals are held per letter and octave, because they do
     not carry from one octave to another.
+
+    That is how handwriting and the older prints are written: on the labels of
+    the real pages the two ways differ on 260 notes, and SymbTr has the note as
+    "per octave" gives it on 207 and otherwise on 33 (20 were not lined up;
+    training/check_octave_rule.py). Mus2 engraves the other way -- a sign holds
+    in every octave, on 39 of the 41 notes where it matters in the audited
+    works -- so on its pages such a note is read by the signature. Left so
+    knowingly: the real pages are the more, and differ six times as often.
     """
 
     def __init__(self) -> None:

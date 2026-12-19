@@ -140,6 +140,13 @@ uzunsa, kısa olmaları ön vuruş olabilir); aynı numaralar `sureyiTutmayanOlc
   5 eser işlemcide 66,3 sn'den 83,5 sn'ye (eser başına ~3,4 sn). Tek donanımla okunan eserde ek süre yok. Rakam
   kuralı çözücüyü yeniden çağırmaz, süreyi değiştirmez.
 - `location="middle"` barline yazılmaz. Süsleme (çarpma) notaları `<grace/>` ile gelir.
+- Nota önüne yazılmış arıza ölçü sonuna kadar ve yalnız kendi oktavında geçerli sayılır; donanım bütün oktavları
+  kapsar (`homr/makam_key.py`). Gerçek sayfalar böyle yazılmış: el yazısı ve eski baskı sayfaların etiketlerinde
+  (290.674 nota) "yalnız kendi oktavı" ile "bütün oktavlar" 260 notada ayrışıyor; SymbTr 207'sinde "kendi
+  oktavı"nın verdiği sesi doğruluyor, 33'ünde doğrulamıyor, 20'si hizalanmamış (`python -m
+  training.check_octave_rule`, 19.12.2026). Mus2 tersini yapıyor: SymbTr'nin Mus2 baskılarında işaret öteki
+  oktavı da kapsıyor (denetlenmiş 261.501 notada ayrışan 41 notanın 39'u). Mus2 baskısı bir sayfada bu yüzden on
+  bin notada 1,5 nota yanlış seslendirilir; kural bilerek değiştirilmedi.
 - Arıza adları SMuFL özniteliğiyle: AEU (`accidentalKomaFlat` …) ve THM 2/3 koma (`accidental2CommaSharp`,
   `accidental3CommaSharp`, `accidental2CommaFlat`, `accidental3CommaFlat`).
 
